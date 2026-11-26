@@ -16,6 +16,7 @@ from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from rescue.modules.orgs import models as orgs_models  # noqa: F401  (registers tables)
 from rescue.platform.config import get_settings
 from rescue.platform.db import Base
 
@@ -23,11 +24,57 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)  # logging settings from alembic.ini
 
-# What `--autogenerate` compares the live database against. Models arrive module
-# by module (blueprint 12.1), so a schema without models looks "extra" to
-# Alembic and it would offer to drop it: write those migrations by hand until
-# the models exist.
+# What `--autogenerate` and `alembic check` compare the live database against.
+# Every model module must be imported above, or its tables are invisible here.
 target_metadata = Base.metadata
+
+
+# Our schemas (blueprint 11.0) plus the default one, which holds alembic_version.
+# Anything else in the database belongs to an extension: PostGIS installs the
+# `tiger` and `topology` schemas, and reflecting them only produces noise.
+OUR_SCHEMAS = {
+    None,
+    "public",
+    "core",
+    "identity",
+    "org",
+    "responder",
+    "intake",
+    "dispatch",
+    "notify",
+    "platform",
+}
+
+
+def include_name(name: str | None, obj_type: str, parent_names: object) -> bool:
+    """Decide what to reflect at all, before any comparison happens.
+
+    Reflecting `intake.media` still logs `Did not recognize type 'vector'`:
+    pgvector's SQLAlchemy type arrives with the AI module. The column is only
+    read by reflection, so the warning changes nothing.
+    """
+    if obj_type == "schema":
+        return name in OUR_SCHEMAS
+    return True
+
+
+def include_object(
+    obj: object, name: str | None, obj_type: str, reflected: bool, compare_to: object
+) -> bool:
+    """Skip PostGIS's own tables, and any table that has no model yet.
+
+    Models arrive module by module (blueprint 12.1). Without this filter a
+    table that exists in the database but has no model looks "extra" to
+    Alembic, and autogenerate would offer to drop the entire schema. With it,
+    `alembic check` answers a narrower and far more useful question: do the
+    tables we HAVE modelled still match the database?
+    """
+    if not alembic_helpers.include_object(obj, name, obj_type, reflected, compare_to):
+        return False
+    if obj_type == "table" and reflected:
+        schema = getattr(obj, "schema", None)
+        return (f"{schema}.{name}" if schema else str(name)) in target_metadata.tables
+    return True
 
 
 def database_url() -> str:
@@ -46,7 +93,8 @@ def run_migrations_offline() -> None:
         compare_type=True,
         # GeoAlchemy2 helpers: skip PostGIS's own tables (spatial_ref_sys), add
         # the spatial operations, and import geography types in new revisions.
-        include_object=alembic_helpers.include_object,
+        include_object=include_object,
+        include_name=include_name,
         process_revision_directives=alembic_helpers.writer,
         render_item=alembic_helpers.render_item,
     )
@@ -61,7 +109,8 @@ def do_run_migrations(connection: Connection) -> None:
         target_metadata=target_metadata,
         include_schemas=True,
         compare_type=True,
-        include_object=alembic_helpers.include_object,
+        include_object=include_object,
+        include_name=include_name,
         process_revision_directives=alembic_helpers.writer,
         render_item=alembic_helpers.render_item,
     )

@@ -46,11 +46,12 @@ jobs:
           printf '%s' "$DB_PASSWORD" > secrets/db_password.txt
           docker compose up -d --wait db
 
-      - name: Migrate, test, and prove the downgrade works (blueprint 24.4)
+      - name: Migrate, check the models, test, and prove the downgrade works (24.4)
         env:
           DATABASE_URL: "postgresql+asyncpg://rescue:ci-not-a-real-password@127.0.0.1:5432/rescue"
         run: |
           uv run --directory backend alembic upgrade head
+          uv run --directory backend alembic check
           uv run --directory backend pytest -q
           uv run --directory backend alembic downgrade base
           uv run --directory backend alembic upgrade head
