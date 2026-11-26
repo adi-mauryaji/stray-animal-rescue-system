@@ -16,6 +16,7 @@ from sqlalchemy import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
+from rescue.modules.identity import models as identity_models  # noqa: F401  (registers tables)
 from rescue.modules.orgs import models as orgs_models  # noqa: F401  (registers tables)
 from rescue.platform.config import get_settings
 from rescue.platform.db import Base
