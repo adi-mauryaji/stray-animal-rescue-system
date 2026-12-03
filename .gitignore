@@ -21,3 +21,8 @@ node_modules/
 
 # Local secrets (Docker secret files, keys)
 secrets/
+
+# local tooling (kept on this machine, not in the repository)
+.claude/
+CLAUDE.md
+.kyros/
