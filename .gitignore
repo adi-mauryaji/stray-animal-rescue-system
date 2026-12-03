@@ -17,3 +17,8 @@ node_modules/
 .DS_Store
 # KDE Dolphin folder metadata
 .directory
+
+# local tooling (kept on this machine, not in the repository)
+.claude/
+CLAUDE.md
+.kyros/
